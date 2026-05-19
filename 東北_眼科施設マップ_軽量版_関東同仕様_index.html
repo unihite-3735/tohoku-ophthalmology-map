@@ -579,10 +579,7 @@ function toggleLegend(){
 
 <script>
 (function(){
-  let if(activeFacilityMarker){
-      try{ activeFacilityMarker.__selectedOnce = false; }catch(e){}
-    }
-    activeFacilityMarker = null;
+  let activeFacilityMarker = null;
   let facilityRings = [];
   let facilityRingLabels = [];
 
@@ -746,6 +743,66 @@ function toggleVisibleOnly(){
     showWithinMapBounds();
   }
 }
+</script>
+
+
+
+<script>
+/* ===== 修正版追加：リセットと選択解除を安定化 ===== */
+(function(){
+  function isSearchAddressMarkerLayer(layer){
+    try{
+      if(!(layer instanceof L.Marker) || !layer.getIcon) return false;
+      const icon = layer.getIcon();
+      const html = icon && icon.options ? String(icon.options.html || '') : '';
+      const cls = icon && icon.options ? String(icon.options.className || '') : '';
+      const el = layer.getElement ? layer.getElement() : null;
+      const inner = el ? String(el.innerHTML || '') : '';
+      return html.includes('search-address-marker') || cls.includes('search-address-marker') || inner.includes('search-address-marker');
+    }catch(e){ return false; }
+  }
+
+  function isRadiusLayer(layer){
+    try{
+      if(layer && (layer.__facilityRadiusLayer || layer.__facilityRadiusLabel || layer.__addressRadiusLayer || layer.__addressRadiusLabel)) return true;
+      if(layer instanceof L.Circle){
+        const r = Math.round(layer.getRadius ? layer.getRadius() : 0);
+        if([500,1000,2000,3000].includes(r)) return true;
+      }
+      if(layer instanceof L.Marker && layer.getIcon){
+        const icon = layer.getIcon();
+        const cls = icon && icon.options ? String(icon.options.className || '') : '';
+        const html = icon && icon.options ? String(icon.options.html || '') : '';
+        if(cls.includes('search-radius-label') || /500m|1km|2km|3km/.test(html)) return true;
+      }
+    }catch(e){}
+    return false;
+  }
+
+  window.clearAllSearchAndRadiusLayers = function(){
+    if(typeof map === 'undefined' || typeof L === 'undefined') return;
+    const targets = [];
+    map.eachLayer(function(layer){
+      if(isRadiusLayer(layer) || isSearchAddressMarkerLayer(layer)) targets.push(layer);
+    });
+    targets.forEach(function(layer){ try{ map.removeLayer(layer); }catch(e){} });
+    try{ map.closePopup(); }catch(e){}
+    try{ if(typeof selectedCircle !== 'undefined' && selectedCircle){ map.removeLayer(selectedCircle); selectedCircle=null; } }catch(e){}
+  };
+
+  const baseResetFilter = window.resetFilter;
+  window.resetFilter = function(){
+    try{ window.clearAllSearchAndRadiusLayers(); }catch(e){}
+    if(typeof baseResetFilter === 'function') baseResetFilter.apply(this, arguments);
+    try{ window.clearAllSearchAndRadiusLayers(); }catch(e){}
+  };
+
+  const baseShowWithinMapBounds = window.showWithinMapBounds;
+  window.showWithinMapBounds = function(){
+    try{ window.clearAllSearchAndRadiusLayers(); }catch(e){}
+    if(typeof baseShowWithinMapBounds === 'function') return baseShowWithinMapBounds.apply(this, arguments);
+  };
+})();
 </script>
 
 </body></html>
